@@ -747,6 +747,26 @@ class AppProvider extends ChangeNotifier {
   bool toggleAhu(String ahuId) =>
       _dispatch(ahuId, {'toggle': true}, (m, a) => m.toggleAhu(a));
 
+  /// Same as 12× BOOT. Local /cmd only; v3 does not read this from AWS.
+  bool requestSoftAp(String ahuId) {
+    if (_currentRole != UserRole.admin) {
+      debugPrint('AppProvider: SoftAP refused — admin only');
+      return false;
+    }
+    if (!canSendCommands || _mqttService == null) {
+      debugPrint('AppProvider: Cannot send SoftAP command - MQTT not connected');
+      return false;
+    }
+    final ahu = _ahuUnits[ahuId];
+    if (ahu == null) {
+      debugPrint('AppProvider: AHU $ahuId not found');
+      return false;
+    }
+    final ok = _mqttService!.sendCommand(ahu, {'softap': true});
+    debugPrint('AppProvider: SoftAP command ${ok ? 'sent' : 'failed'} to ${ahu.cmdTopic}');
+    return ok;
+  }
+
   bool setTemperature(String ahuId, double temp) => _dispatch(
       ahuId, {'setpoint': temp}, (m, a) => m.setTemperature(a, temp));
 

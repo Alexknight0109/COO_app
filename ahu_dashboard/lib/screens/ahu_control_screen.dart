@@ -180,6 +180,9 @@ class _TopBar extends StatelessWidget {
               // Start/Stop toggle
               _StartStopButton(ahuId: ahuId),
               const SizedBox(width: 8),
+              // SoftAP (Admin only) — hospital login does not get this
+              _SoftApButton(ahuId: ahuId),
+              const SizedBox(width: 8),
               // CP Mode toggle
               _CpModeToggleButton(ahuId: ahuId),
               const SizedBox(width: 8),
@@ -986,6 +989,83 @@ class _StartStopButton extends StatelessWidget {
                     Text(
                       isRunning ? 'Stop' : 'Start',
                       style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 19,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SoftApButton extends StatelessWidget {
+  final String ahuId;
+
+  const _SoftApButton({required this.ahuId});
+
+  Future<void> _confirm(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Start SoftAP?'),
+        content: const Text(
+          'This unit will forget the hospital Wi-Fi and reboot into the setup hotspot. '
+          'Join that hotspot, then open http://192.168.4.1/',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Start SoftAP')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final sent = context.read<AppProvider>().requestSoftAp(ahuId);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(sent
+          ? 'SoftAP command sent. Join the unit hotspot, then open http://192.168.4.1/'
+          : 'Could not send SoftAP command'),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<AppProvider, ({bool isAdmin, bool canSendCommands})>(
+      selector: (_, provider) => (
+        isAdmin: provider.currentRole == UserRole.admin,
+        canSendCommands: provider.canSendCommands,
+      ),
+      builder: (context, data, _) {
+        if (!data.isAdmin) return const SizedBox.shrink();
+        return Container(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF7C3AED), Color(0xFF6D28D9)],
+            ),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: data.canSendCommands ? () => _confirm(context) : null,
+              borderRadius: BorderRadius.circular(14),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.wifi_tethering, color: Colors.white, size: 24),
+                    SizedBox(width: 8),
+                    Text(
+                      'SoftAP',
+                      style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
                         fontSize: 19,
