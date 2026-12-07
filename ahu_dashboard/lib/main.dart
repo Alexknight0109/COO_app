@@ -49,6 +49,7 @@ void main() async {
   final appProvider = AppProvider();
   await appProvider.loadScreenLockPasscode();
   await appProvider.loadSavedAccount();
+  appProvider.startSubmeterLink();
   await AppVersion.load();
 
   final orSession = OrSessionProvider();

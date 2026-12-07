@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ahu_unit.dart';
@@ -9,6 +10,8 @@ import '../models/user_role.dart';
 import '../services/account_auth_service.dart';
 import '../services/aws_fallback_service.dart';
 import '../services/mqtt_service.dart';
+import '../services/submeter_aws_link.dart';
+import '../services/submeter_feed.dart';
 
 /// Main application state provider with optimized updates for RPi
 class AppProvider extends ChangeNotifier {
@@ -45,6 +48,10 @@ class AppProvider extends ChangeNotifier {
   final Set<String> _awsSourced = {};
   final Set<String> _awsOnlyAhus = {};
   final Map<String, String> _cloudIdByAhu = {};
+  /// Sub-meter readings heard directly: on this panel's broker ('local') or on
+  /// the panel's own link to AWS IoT ('aws'). Needs no account login.
+  final SubmeterFeed _submeterFeed = SubmeterFeed();
+  SubmeterAwsLink? _submeterAwsLink;
   /// AHU card -> AWS thing name seen on its local topic (the web device id).
   final Map<String, String> _thingByAhu = {};
   bool _isConnected = false;
@@ -397,14 +404,47 @@ class AppProvider extends ChangeNotifier {
   String? webDeviceIdFor(String ahuId) =>
       _cloudIdByAhu[ahuId] ?? _thingByAhu[ahuId];
 
-  /// Sub-meter linked to this AHU on the web dashboard, fetched with the
-  /// saved account login. Null when not signed in, unknown or unreachable.
+  /// Folder on the panel holding the three AWS IoT certificate files. When
+  /// they are absent the direct AWS link simply stays off.
+  static String get submeterCertDir =>
+      Platform.environment['ALMED_SUBMETER_CERTS'] ??
+      '${Platform.environment['HOME'] ?? ''}/.config/almed/submeter_certs';
+
+  /// Starts the panel's own read-only link to AWS IoT for the sub-meter.
+  void startSubmeterLink() {
+    if (kIsWeb || _submeterAwsLink != null) return;
+    final dir = submeterCertDir;
+    if (!SubmeterAwsLink.certsPresent(dir)) {
+      debugPrint('Sub-meter: no certificates in $dir, AWS link off');
+      return;
+    }
+    _submeterAwsLink = SubmeterAwsLink(
+      certDir: dir,
+      onMessage: (topic, payload) =>
+          _submeterFeed.ingest(topic, payload, source: 'aws'),
+    )..start();
+  }
+
+  /// Sub-meter readings for the popup, from the best source available:
+  ///   1. the meter itself, heard on this panel's broker (same network) or on
+  ///      the panel's AWS link, while those readings are fresh;
+  ///   2. the website, with the saved account login, for the linked AHU;
+  ///   3. the last readings heard directly, even if they have gone stale.
+  /// Null when there is nothing to show (the bolt button then stays hidden).
   Future<Map<String, dynamic>?> fetchSubmeter(String ahuId,
       {bool full = false}) async {
-    if (_accountSession == null) return null;
-    final id = webDeviceIdFor(ahuId);
-    if (id == null) return null;
-    return _accountAuth.fetchSubmeter(id, full: full);
+    final heardAt = _submeterFeed.lastReadingAt;
+    final fresh = heardAt != null &&
+        DateTime.now().millisecondsSinceEpoch / 1000 - heardAt < 60;
+    if (fresh) return _submeterFeed.snapshot(full: full);
+    if (_accountSession != null) {
+      final id = webDeviceIdFor(ahuId);
+      if (id != null) {
+        final web = await _accountAuth.fetchSubmeter(id, full: full);
+        if (web != null && web['assigned'] == true) return web;
+      }
+    }
+    return _submeterFeed.snapshot(full: full);
   }
 
   void _applyCloudReading(AwsCloudReading reading) {
@@ -456,6 +496,8 @@ class AppProvider extends ChangeNotifier {
       password: password ?? 'Almed1234\$',
       useTLS: false,
     );
+    _mqttService!.onSubmeterMessage = (topic, payload) =>
+        _submeterFeed.ingest(topic, payload, source: 'local');
 
     debugPrint(
         'AppProvider: Initializing MQTT - Connecting to broker at $defaultBroker:$defaultPort');

@@ -11,7 +11,7 @@ import '../theme/app_theme.dart';
 class SubmeterData {
   SubmeterData._(this.assigned, this.mac, this.name, this.lastReading, this.serverNow,
       this.filled, this.expected, this.values, this.history, this.catalogue,
-      {this.tariffRs = 13, this.ductedFactor = 1.727, this.savingsNote = ''})
+      {this.tariffRs = 13, this.ductedFactor = 1.727, this.savingsNote = '', this.source = 'web'})
       : fetchedAt = DateTime.now();
 
   final bool assigned;
@@ -36,6 +36,16 @@ class SubmeterData {
   final double tariffRs;
   final double ductedFactor;
   final String savingsNote;
+
+  /// Where the reading came from: 'local' (the panel's own broker, meter on the same
+  /// network), 'aws' (the panel's direct link to AWS) or 'web' (the website's API).
+  final String source;
+
+  String get sourceLabel => switch (source) {
+        'local' => 'direct, same network',
+        'aws' => 'via AWS',
+        _ => 'via website',
+      };
 
   /// Energy this AHU has used since the meter was installed, kWh.
   double? get totalKwh => value('Total_Kwh_Imp') ?? value('Net_Kwh(MAINS)');
@@ -101,6 +111,7 @@ class SubmeterData {
       tariffRs: ((json['savings'] as Map?)?['tariff_rs'] as num?)?.toDouble() ?? 13,
       ductedFactor: ((json['savings'] as Map?)?['ducted_factor'] as num?)?.toDouble() ?? 1.727,
       savingsNote: '${(json['savings'] as Map?)?['note'] ?? 'These savings are speculative.'}',
+      source: '${json['source'] ?? 'web'}',
     );
   }
 
@@ -653,7 +664,7 @@ class _StatusLine extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            '${live ? 'Updated' : 'Last reading'} ${data.age(data.lastReading)} · ${data.filled} of ${data.expected} values · via website',
+            '${live ? 'Updated' : 'Last reading'} ${data.age(data.lastReading)} · ${data.filled} of ${data.expected} values · ${data.sourceLabel}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 12, color: muted),

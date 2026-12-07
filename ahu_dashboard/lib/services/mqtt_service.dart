@@ -26,6 +26,9 @@ class MqttService {
   final _connectionController = StreamController<bool>.broadcast();
   final _awsStatusController = StreamController<MapEntry<String, bool>>.broadcast();
 
+  /// Raw messages from a Selec sub-meter publishing to this broker.
+  void Function(String topic, String payload)? onSubmeterMessage;
+
   // Public streams
   Stream<MapEntry<String, AhuTelemetry>> get telemetryStream => _telemetryController.stream;
   Stream<MapEntry<String, AhuState>> get stateStream => _stateController.stream;
@@ -274,6 +277,12 @@ class MqttService {
     final payload = message.payload as MqttPublishMessage;
     final payloadString = MqttPublishPayload.bytesToStringAsString(payload.payload.message);
 
+    // A sub-meter pointed at this panel's broker (same network).
+    if (topic.startsWith('selec/')) {
+      onSubmeterMessage?.call(topic, payloadString);
+      return;
+    }
+
     // Extract AHU info for logging
     if (!topic.startsWith('almed/ahu/')) return;
     final parts = topic.split('/');
@@ -423,6 +432,7 @@ class MqttService {
   void _subscribeRootTopics() {
     if (_client == null || !_isConnected || _rootSubscribed) return;
     _client!.subscribe('almed/ahu/#', MqttQos.atLeastOnce);
+    _client!.subscribe('selec/wifi-converter/#', MqttQos.atMostOnce);
     _rootSubscribed = true;
   }
 }
