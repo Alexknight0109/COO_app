@@ -45,6 +45,8 @@ class AppProvider extends ChangeNotifier {
   final Set<String> _awsSourced = {};
   final Set<String> _awsOnlyAhus = {};
   final Map<String, String> _cloudIdByAhu = {};
+  /// AHU card -> AWS thing name seen on its local topic (the web device id).
+  final Map<String, String> _thingByAhu = {};
   bool _isConnected = false;
 
   // Cache for frequently accessed data
@@ -385,6 +387,24 @@ class AppProvider extends ChangeNotifier {
     _awsSourced.remove(ahuId);
     final cloudId = _assignedIdFor(topicData);
     if (cloudId != null) _cloudIdByAhu[ahuId] = cloudId;
+    final parts = topicData.split('|');
+    if (parts.length > 3 && parts[3].trim().isNotEmpty) {
+      _thingByAhu[ahuId] = parts[3].trim();
+    }
+  }
+
+  /// The id the web dashboard knows this AHU card by, when one is known.
+  String? webDeviceIdFor(String ahuId) =>
+      _cloudIdByAhu[ahuId] ?? _thingByAhu[ahuId];
+
+  /// Sub-meter linked to this AHU on the web dashboard, fetched with the
+  /// saved account login. Null when not signed in, unknown or unreachable.
+  Future<Map<String, dynamic>?> fetchSubmeter(String ahuId,
+      {bool full = false}) async {
+    if (_accountSession == null) return null;
+    final id = webDeviceIdFor(ahuId);
+    if (id == null) return null;
+    return _accountAuth.fetchSubmeter(id, full: full);
   }
 
   void _applyCloudReading(AwsCloudReading reading) {

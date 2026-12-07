@@ -236,6 +236,27 @@ class AccountAuthService {
     return null;
   }
 
+  /// The sub-meter linked to [deviceId] on the web dashboard
+  /// (`/api/device/<id>/submeter`), or null when unavailable. [full] adds the
+  /// load history and the list of every parameter.
+  Future<Map<String, dynamic>?> fetchSubmeter(String deviceId,
+      {bool full = false}) async {
+    if (!hasCredentials) return null;
+    try {
+      final response = await _send(
+        'GET',
+        Uri.parse('$baseUrl/device/${Uri.encodeComponent(deviceId)}/submeter'
+            '${full ? '?full=1' : ''}'),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['success'] == true) {
+        return Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Publishes [command] to `esp32/<thing>/sub` through the web dashboard.
   Future<bool> sendCommand(String deviceId, Map<String, dynamic> command) async {
     if (!hasCredentials) return false;

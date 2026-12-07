@@ -9,6 +9,7 @@ import '../models/user_role.dart';
 import '../models/ahu_telemetry.dart';
 import '../models/ahu_state.dart';
 import '../models/ahu_log.dart';
+import '../widgets/submeter_bubble.dart';
 import '../widgets/aws_source_pill.dart';
 import '../widgets/surgeon_panel.dart';
 import '../widgets/motor_timing_dialog.dart';
@@ -183,6 +184,13 @@ class _TopBar extends StatelessWidget {
               // SoftAP (Admin only) — hospital login does not get this
               _SoftApButton(ahuId: ahuId),
               const SizedBox(width: 8),
+              // Sub-meter (shown only when a meter is linked to this AHU on the website)
+              SubmeterBubble(
+                key: ValueKey('submeter-$ahuId'),
+                fetch: ({bool full = false}) => context
+                    .read<AppProvider>()
+                    .fetchSubmeter(ahuId, full: full),
+              ),
               // CP Mode toggle
               _CpModeToggleButton(ahuId: ahuId),
               const SizedBox(width: 8),
